@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
+import android.util.Log
 import android.view.ContextThemeWrapper
 import android.view.MotionEvent
 import android.view.View
@@ -93,6 +94,7 @@ class MainActivity : AppCompatActivity() {
     private var uxRestrictionsManagerInstance: Any? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        logLifecycle("onCreate savedState=${savedInstanceState != null}")
         super.onCreate(savedInstanceState)
         DynamicColors.applyToActivityIfAvailable(this)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -121,20 +123,49 @@ class MainActivity : AppCompatActivity() {
         extractBrowsableUrl(intent)?.let { loadUrlFromIntent(it) }
     }
 
+    override fun onStart() {
+        super.onStart()
+        logLifecycle("onStart")
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        logLifecycle("onRestart")
+    }
+
     override fun onResume() {
         super.onResume()
+        logLifecycle("onResume")
         webView?.onResume()
         refreshBookmarks()
         syncUserAgentProfile()
     }
 
     override fun onPause() {
+        logLifecycle("onPause: antes de pausar WebView")
         exitFullscreen()
         webView?.onPause()
         super.onPause()
+        logLifecycle("onPause: concluído")
+    }
+
+    override fun onStop() {
+        super.onStop()
+        logLifecycle("onStop")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        logLifecycle("onWindowFocusChanged hasFocus=$hasFocus")
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        logLifecycle("onTrimMemory level=$level")
     }
 
     override fun onDestroy() {
+        logLifecycle("onDestroy: início")
         handler.removeCallbacks(autoHideMenuFab)
         handler.removeCallbacks(showMenuFabRunnable)
         exitFullscreen()
@@ -144,6 +175,26 @@ class MainActivity : AppCompatActivity() {
         webView = null
         runCatching { (carInstance as? Car)?.disconnect() }
         super.onDestroy()
+        logLifecycle("onDestroy: concluído")
+    }
+
+    /**
+     * Diagnóstico do ciclo de vida. Não altera regras de condução nem tenta
+     * manter a Activity visível; apenas registra transições para Logcat.
+     * Filtrar por "AABrowserLifecycle".
+     */
+    private fun logLifecycle(event: String) {
+        val webViewState = when {
+            !::binding.isInitialized -> "binding=not_initialized"
+            webView == null -> "webView=null"
+            else -> "webView=present"
+        }
+        Log.i(
+            LIFECYCLE_LOG_TAG,
+            "$event | finishing=$isFinishing destroyed=$isDestroyed " +
+                "changingConfig=$isChangingConfigurations taskRoot=$isTaskRoot " +
+                "$webViewState"
+        )
     }
 
     private fun setupCarRestrictions() {
@@ -1100,6 +1151,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val LIFECYCLE_LOG_TAG = "AABrowserLifecycle"
         private const val MENU_BUTTON_AUTO_HIDE_DELAY_MS = 3000L
         private const val MENU_BUTTON_SHOW_DELAY_MS = 500L
         private const val GITHUB_REPO_URL = "https://github.com/kododake/AABrowser"
