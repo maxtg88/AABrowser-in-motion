@@ -4,15 +4,15 @@ name: Build AABrowser APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main, master, "diagnostic/lifecycle-logging"]
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/android/sdk
 
     steps:
       - name: Checkout
