@@ -10,10 +10,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
-    env:
-      ANDROID_HOME: /usr/local/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/android/sdk
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,16 +20,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install Android SDK packages
-        run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -f "$SDKMANAGER" ]; then
-            echo "sdkmanager não encontrado em: $SDKMANAGER"
-            find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f
-            exit 1
-          fi
-          yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 platform-tools'
 
       - name: Grant permission
         run: chmod +x ./gradlew
