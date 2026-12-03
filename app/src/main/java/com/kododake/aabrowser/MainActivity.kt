@@ -12,8 +12,11 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
+import android.content.ContentValues
 import android.text.TextUtils
 import android.util.TypedValue
 import android.util.Log
@@ -92,6 +95,7 @@ class MainActivity : AppCompatActivity() {
     private var speechBridge: com.kododake.aabrowser.web.SpeechRecognitionBridge? = null
     private var carInstance: Any? = null
     private var uxRestrictionsManagerInstance: Any? = null
+    private var lifecycleLogUri: Uri? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         logLifecycle("onCreate savedState=${savedInstanceState != null}")
@@ -189,12 +193,52 @@ class MainActivity : AppCompatActivity() {
             webView == null -> "webView=null"
             else -> "webView=present"
         }
-        Log.i(
-            LIFECYCLE_LOG_TAG,
-            "$event | finishing=$isFinishing destroyed=$isDestroyed " +
-                "changingConfig=$isChangingConfigurations taskRoot=$isTaskRoot " +
-                "$webViewState"
-        )
+        val line = "${System.currentTimeMillis()} | $event | finishing=$isFinishing destroyed=$isDestroyed " +
+            "changingConfig=$isChangingConfigurations taskRoot=$isTaskRoot $webViewState"
+        Log.i(LIFECYCLE_LOG_TAG, line)
+        appendLifecycleLog(line)
+    }
+
+    /**
+     * Mantém uma cópia independente do Logcat em Downloads/AABrowser-diagnostico.txt.
+     * Não registra URLs, conteúdo de páginas ou dados digitados.
+     */
+    private fun appendLifecycleLog(line: String) {
+        runCatching {
+            val resolver = contentResolver
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            var target = lifecycleLogUri
+            if (target == null) {
+                val relativePath = Environment.DIRECTORY_DOWNLOADS + "/"
+                resolver.query(
+                    collection,
+                    arrayOf(MediaStore.Downloads._ID),
+                    "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?",
+                    arrayOf("AABrowser-diagnostico.txt", relativePath),
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        target = Uri.withAppendedPath(collection, cursor.getLong(0).toString())
+                    }
+                }
+                if (target == null) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, "AABrowser-diagnostico.txt")
+                        put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                        put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
+                    }
+                    target = resolver.insert(collection, values)
+                }
+                lifecycleLogUri = target
+            }
+            target?.let { uri ->
+                resolver.openOutputStream(uri, "wa")?.bufferedWriter()?.use {
+                    it.append(line).append('\n')
+                }
+            }
+        }.onFailure {
+            Log.w(LIFECYCLE_LOG_TAG, "Falha ao gravar arquivo de diagnóstico", it)
+        }
     }
 
     private fun setupCarRestrictions() {
